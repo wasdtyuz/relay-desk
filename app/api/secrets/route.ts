@@ -1,0 +1,3 @@
+import {owner,mutate,publicData,fail,body,HttpError} from '@/lib/server/store';
+import type {Secrets} from '@/types';
+export async function PUT(req:Request){try{const u=await owner(req),b=await body(req);const data=await mutate(u.id,s=>{for(const k of ['aiKey','whatsappToken','whatsappVerify','whatsappAppSecret','telegramToken','telegramSecret'] as (keyof Secrets)[]){if(k in b){if(typeof b[k]!=='string'||b[k].length>4096)throw new HttpError(400,'Invalid credential.');if(b[k])s.secrets[k]=b[k];else delete s.secrets[k]}}return publicData(s)},u.email);return Response.json({data})}catch(e){return fail(e)}}

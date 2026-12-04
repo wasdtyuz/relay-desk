@@ -1,0 +1,16 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function owner(tenantId) { return request.auth != null && request.auth.uid == tenantId; }
+  // Legacy Step 1 documents remain owner-readable for one-time migration.
+  match /tenants/{tenantId}/config/{documentId} {
+   allow read: if owner(tenantId) && documentId in ['settings','integration'];
+   allow write: if false;
+  }
+  match /tenants/{tenantId}/{collectionName}/{documentId} {
+   allow read: if owner(tenantId) && collectionName in ['knowledge','conversations','messages','appointments','followUpRules'];
+   allow write: if false;
+  }
+  // config/runtime is server-only, including encrypted credentials.
+ }
+}

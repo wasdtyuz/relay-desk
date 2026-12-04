@@ -1,0 +1,8 @@
+import {read,fail,HttpError,safeEqual} from '@/lib/server/store';
+import {inbound,whatsappSignature} from '@/lib/server/channels';
+export const runtime='nodejs';
+function tenant(req:Request){const id=new URL(req.url).searchParams.get('tenant');if(!id)throw new HttpError(400,'Missing tenant.');return id}
+// Meta sends a GET challenge when subscribing this callback.
+export async function GET(req:Request){try{const q=new URL(req.url).searchParams,s=await read(tenant(req));if(q.get('hub.mode')!=='subscribe'||!s.secrets.whatsappVerify||!safeEqual(q.get('hub.verify_token')??'',s.secrets.whatsappVerify))throw new HttpError(403,'Verification failed.');return new Response(q.get('hub.challenge')??'',{headers:{'Content-Type':'text/plain'}})}catch(e){return fail(e)}}
+// Authenticate the original bytes before parsing; ignore delivery status events.
+export async function POST(req:Request){try{const id=tenant(req),s=await read(id),raw=await req.text();if(raw.length>500000)throw new HttpError(413,'Payload too large.');if(!s.data.integration.whatsappEnabled||!whatsappSignature(raw,s.secrets.whatsappAppSecret??'',req.headers.get('x-hub-signature-256')??''))throw new HttpError(403,'Invalid signature or disabled channel.');const j=JSON.parse(raw);for(const entry of j.entry??[])for(const change of entry.changes??[]){const v=change.value;if(String(v?.metadata?.phone_number_id)!==s.data.integration.whatsappPhoneId)continue;for(const m of v.messages??[]){if(m.type!=='text'||!m.id||!m.from||typeof m.text?.body!=='string')continue;const name=v.contacts?.find((c:{wa_id:string})=>c.wa_id===m.from)?.profile?.name??m.from;await inbound(id,'whatsapp',m.from,name,m.text.body,`wa:${m.id}`)}}return Response.json({ok:true})}catch(e){return fail(e)}}

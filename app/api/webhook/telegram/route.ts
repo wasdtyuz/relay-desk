@@ -1,0 +1,4 @@
+import {read,fail,HttpError,safeEqual,body} from '@/lib/server/store';
+import {inbound} from '@/lib/server/channels';
+export const runtime='nodejs';
+export async function POST(req:Request){try{const id=new URL(req.url).searchParams.get('tenant');if(!id)throw new HttpError(400,'Missing tenant.');const s=await read(id);if(!s.data.integration.telegramEnabled||!s.secrets.telegramSecret||!safeEqual(req.headers.get('x-telegram-bot-api-secret-token')??'',s.secrets.telegramSecret))throw new HttpError(403,'Invalid secret or disabled channel.');const j=await body(req),m=j.message;if(m?.chat?.type==='private'&&typeof m.text==='string'&&typeof j.update_id==='number')await inbound(id,'telegram',String(m.chat.id),[m.from?.first_name,m.from?.last_name].filter(Boolean).join(' '),m.text,`tg:${j.update_id}`);return Response.json({ok:true})}catch(e){return fail(e)}}
